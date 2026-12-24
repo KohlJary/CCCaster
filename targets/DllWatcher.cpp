@@ -19,6 +19,8 @@ static bool checkedEnabled = false;
 static bool enabled = false;
 static uint32_t lastWorldTimer = 0xFFFFFFFF;
 static uint32_t framesSinceFlush = 0;
+static uint8_t curRemote = 0, curRollback = 0;
+static bool opponentConsent = false;
 
 // Live stream: every frame line also goes out as one UDP datagram to 127.0.0.1:<port>
 // (MYSTIC_STREAM_PORT, default 47243). UDP never blocks the game; with no listener it just drops.
@@ -76,10 +78,13 @@ static void open()
     char line[512];
     const int n = snprintf ( line, sizeof ( line ), "{\"type\":\"header\",\"schema\":1,\"build\":\"" CC_VERSION "\","
               "\"p1\":{\"chara\":%u,\"moon\":%u,\"color\":%u},"
-              "\"p2\":{\"chara\":%u,\"moon\":%u,\"color\":%u},\"stage\":%u}\n",
+              "\"p2\":{\"chara\":%u,\"moon\":%u,\"color\":%u},\"stage\":%u,"
+              "\"remote_player\":%u,\"opponent_inputs\":%s,\"rollback\":%u,\"may_have_predicted_inputs\":%s}\n",
               *CC_P1_CHARACTER_ADDR, *CC_P1_MOON_SELECTOR_ADDR, *CC_P1_COLOR_SELECTOR_ADDR,
               *CC_P2_CHARACTER_ADDR, *CC_P2_MOON_SELECTOR_ADDR, *CC_P2_COLOR_SELECTOR_ADDR,
-              *CC_STAGE_SELECTOR_ADDR );
+              *CC_STAGE_SELECTOR_ADDR,
+              curRemote, ( curRemote && !opponentConsent ) ? "false" : "true", curRollback,
+              ( curRemote && curRollback ) ? "true" : "false" );
     fwrite ( line, 1, n, out );
     streamSend ( line, n );
 }
@@ -102,8 +107,21 @@ static void player ( char *buf, size_t len, int idx, uint16_t input )
 #undef P
 }
 
-void frame ( uint16_t p1Input, uint16_t p2Input, bool isRerun )
+void frame ( uint16_t p1Input, uint16_t p2Input, bool isRerun, uint8_t remotePlayer, uint8_t rollback )
 {
+    curRemote = remotePlayer;
+    curRollback = rollback;
+    {
+        const char *env = getenv ( "MYSTIC_OPPONENT_CONSENT" );
+        opponentConsent = ( env && env[0] == '1' );
+    }
+    // A netplay opponent who hasn't said yes: drop their inputs (their on-screen state stays)
+    if ( remotePlayer && !opponentConsent )
+    {
+        if ( remotePlayer == 1 ) p1Input = 0;
+        else p2Input = 0;
+    }
+
     if ( isRerun || !isEnabled() )
         return;
 
