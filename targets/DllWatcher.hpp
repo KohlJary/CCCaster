@@ -4,7 +4,7 @@
 #include <string>
 
 // mystic-eyes watcher: read-only, logs both players' state once per game frame to jsonl.
-// Enabled only when the folder <appDir>watch\ exists. Never writes game memory.
+// Enabled only when the folder <appDir><FOLDER>watch\ exists. Never writes game memory.
 namespace DllWatcher
 {
 
