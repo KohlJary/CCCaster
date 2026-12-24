@@ -1,5 +1,7 @@
 #pragma once
 
+#include <cstdint>
+
 #include "Constants.hpp"
 #include "Logger.hpp"
 

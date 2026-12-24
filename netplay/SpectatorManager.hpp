@@ -1,5 +1,7 @@
 #pragma once
 
+#include <cstdint>
+
 #include "Timer.hpp"
 #include "Socket.hpp"
 #include "Constants.hpp"

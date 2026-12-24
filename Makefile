@@ -2,7 +2,7 @@ VERSION = 3.0
 SUFFIX = .018
 NAME = cccaster
 TAG =
-BRANCH := $(shell git rev-parse --abbrev-ref HEAD)
+BRANCH := $(subst /,-,$(shell git rev-parse --abbrev-ref HEAD))
 
 ifneq ($(TAG),)
 DOT_TAG = .$(TAG)

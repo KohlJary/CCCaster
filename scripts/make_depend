@@ -2,7 +2,7 @@
 
 files="netplay/*.cpp netplay/*.hpp tools/*.cpp targets/*.cpp targets/*.hpp lib/*.cpp lib/*.hpp tests/*.cpp tests/*.hpp"
 
-branch=`git rev-parse --abbrev-ref HEAD`
+branch=`git rev-parse --abbrev-ref HEAD | tr / -`
 
 # echo Checking dependencies...
 

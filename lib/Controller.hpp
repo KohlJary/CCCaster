@@ -1,5 +1,7 @@
 #pragma once
 
+#include <cstdint>
+
 #include "KeyboardManager.hpp"
 #include "Algorithms.hpp"
 #include "Thread.hpp"

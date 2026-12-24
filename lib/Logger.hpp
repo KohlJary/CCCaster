@@ -1,5 +1,7 @@
 #pragma once
 
+#include <cstdint>
+
 #include "Thread.hpp"
 #include "StringUtils.hpp"
 

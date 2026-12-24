@@ -1,5 +1,7 @@
 #pragma once
 
+#include <cstdint>
+
 #include "Messages.hpp"
 #include "InputsContainer.hpp"
 #include "NetplayStates.hpp"

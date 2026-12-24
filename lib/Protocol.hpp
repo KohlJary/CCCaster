@@ -4,6 +4,8 @@
 
 #include <cereal/archives/binary.hpp>
 
+#include <array>
+#include <cstdint>
 #include <string>
 #include <memory>
 #include <iostream>

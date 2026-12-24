@@ -1,5 +1,7 @@
 #pragma once
 
+#include <cstdint>
+
 #include "EventManager.hpp"
 #include "ProcessManager.hpp"
 #include "SocketManager.hpp"

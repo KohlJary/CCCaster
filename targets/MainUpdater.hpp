@@ -1,5 +1,7 @@
 #pragma once
 
+#include <cstdint>
+
 #include "Enum.hpp"
 #include "HttpDownload.hpp"
 #include "HttpGet.hpp"

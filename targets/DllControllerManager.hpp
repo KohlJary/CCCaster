@@ -1,5 +1,7 @@
 #pragma once
 
+#include <cstdint>
+
 #include "KeyboardManager.hpp"
 #include "MouseManager.hpp"
 #include "ControllerManager.hpp"

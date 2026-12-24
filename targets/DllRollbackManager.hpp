@@ -1,5 +1,7 @@
 #pragma once
 
+#include <cstdint>
+
 #include "DllNetplayManager.hpp"
 #include "Constants.hpp"
 

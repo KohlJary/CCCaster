@@ -1,5 +1,7 @@
 #pragma once
 
+#include <cstdint>
+
 #include "Logger.hpp"
 
 #include <cereal/archives/binary.hpp>
