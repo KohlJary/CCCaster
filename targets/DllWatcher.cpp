@@ -8,6 +8,8 @@
 #include <cstdlib>
 #include <cstring>
 #include <ctime>
+#include <deque>
+#include <string>
 
 using namespace std;
 
@@ -20,6 +22,27 @@ static bool enabled = false;
 static uint32_t lastWorldTimer = 0xFFFFFFFF;
 static uint32_t framesSinceFlush = 0;
 static uint8_t curRemote = 0, curRollback = 0;
+
+// Confirmed frames only: a frame goes to the log file once it's older than any rollback can reach.
+// Rollback rewinds CCCaster's frame counter; buffered frames at or after the rewind point are dropped
+// and the re-simulated ones replace them. The live UDP stream is sent immediately (the overlay can
+// tolerate a briefly wrong frame).
+static const size_t CONFIRM_DEPTH = MAX_ROLLBACK + 1;
+static std::deque<std::pair<uint64_t, std::string>> pending;
+
+static void writeConfirmed ( size_t keep )
+{
+    while ( out && pending.size() > keep )
+    {
+        fwrite ( pending.front().second.data(), 1, pending.front().second.size(), out );
+        pending.pop_front();
+        if ( ++framesSinceFlush >= 60 )
+        {
+            fflush ( out );
+            framesSinceFlush = 0;
+        }
+    }
+}
 static bool opponentConsent = false;
 
 // Live stream: every frame line also goes out as one UDP datagram to 127.0.0.1:<port>
@@ -79,12 +102,11 @@ static void open()
     const int n = snprintf ( line, sizeof ( line ), "{\"type\":\"header\",\"schema\":1,\"build\":\"" CC_VERSION "\","
               "\"p1\":{\"chara\":%u,\"moon\":%u,\"color\":%u},"
               "\"p2\":{\"chara\":%u,\"moon\":%u,\"color\":%u},\"stage\":%u,"
-              "\"remote_player\":%u,\"opponent_inputs\":%s,\"rollback\":%u,\"may_have_predicted_inputs\":%s}\n",
+              "\"remote_player\":%u,\"opponent_inputs\":%s,\"rollback\":%u,\"confirmed_frames\":true}\n",
               *CC_P1_CHARACTER_ADDR, *CC_P1_MOON_SELECTOR_ADDR, *CC_P1_COLOR_SELECTOR_ADDR,
               *CC_P2_CHARACTER_ADDR, *CC_P2_MOON_SELECTOR_ADDR, *CC_P2_COLOR_SELECTOR_ADDR,
               *CC_STAGE_SELECTOR_ADDR,
-              curRemote, ( curRemote && !opponentConsent ) ? "false" : "true", curRollback,
-              ( curRemote && curRollback ) ? "true" : "false" );
+              curRemote, ( curRemote && !opponentConsent ) ? "false" : "true", curRollback );
     fwrite ( line, 1, n, out );
     streamSend ( line, n );
 }
@@ -107,7 +129,7 @@ static void player ( char *buf, size_t len, int idx, uint16_t input )
 #undef P
 }
 
-void frame ( uint16_t p1Input, uint16_t p2Input, bool isRerun, uint8_t remotePlayer, uint8_t rollback )
+void frame ( uint16_t p1Input, uint16_t p2Input, uint64_t netFrame, uint8_t remotePlayer, uint8_t rollback )
 {
     curRemote = remotePlayer;
     curRollback = rollback;
@@ -124,7 +146,7 @@ void frame ( uint16_t p1Input, uint16_t p2Input, bool isRerun, uint8_t remotePla
         else p2Input = 0;
     }
 
-    if ( isRerun || !isEnabled() )
+    if ( !isEnabled() )
         return;
 
     if ( *CC_GAME_MODE_ADDR != CC_GAME_MODE_IN_GAME )
@@ -133,9 +155,18 @@ void frame ( uint16_t p1Input, uint16_t p2Input, bool isRerun, uint8_t remotePla
         return;
     }
 
-    // Log each world-timer value once (frame steps can repeat under pause)
     const uint32_t worldTimer = *CC_WORLD_TIMER_ADDR;
-    if ( worldTimer == lastWorldTimer )
+
+    // Rollback: CCCaster's frame counter went back, so drop what we buffered from that frame on
+    bool rewound = false;
+    while ( !pending.empty() && pending.back().first >= netFrame )
+    {
+        pending.pop_back();
+        rewound = true;
+    }
+
+    // Log each world-timer value once (frame steps repeat under pause), unless we just rewound
+    if ( worldTimer == lastWorldTimer && !rewound )
         return;
     lastWorldTimer = worldTimer;
 
@@ -156,19 +187,17 @@ void frame ( uint16_t p1Input, uint16_t p2Input, bool isRerun, uint8_t remotePla
               *CC_P1_WINS_ADDR, *CC_P2_WINS_ADDR, p1, p2 );
     if ( n > 0 && n < ( int ) sizeof ( line ) )
     {
-        fwrite ( line, 1, n, out );
+        pending.emplace_back ( netFrame, std::string ( line, n ) );
         streamSend ( line, n );
     }
 
-    if ( ++framesSinceFlush >= 60 )
-    {
-        fflush ( out );
-        framesSinceFlush = 0;
-    }
+    writeConfirmed ( CONFIRM_DEPTH );
 }
 
 void close()
 {
+    writeConfirmed ( 0 );
+    pending.clear();
     if ( out )
     {
         fclose ( out );
