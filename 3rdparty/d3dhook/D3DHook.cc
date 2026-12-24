@@ -97,6 +97,19 @@ EXTERN_C ULONG __declspec ( dllexport ) __stdcall DX9_Release ( IDirect3DDevice9
     return g_iRefCount;
 }
 
+// Write a vtable slot. DXVK (and any normal compiler) keeps vtables in read-only memory,
+// so unlock the page around the write; Microsoft's d3d9 happened to leave them writable.
+static void WriteVTableSlot ( UINT_PTR *slot, UINT_PTR value )
+{
+    DWORD oldProt;
+    if ( ::VirtualProtect ( slot, sizeof ( UINT_PTR ), PAGE_EXECUTE_READWRITE, &oldProt ) )
+    {
+        *slot = value;
+        DWORD tmp;
+        ::VirtualProtect ( slot, sizeof ( UINT_PTR ), oldProt, &tmp );
+    }
+}
+
 void DX9_HooksInit ( IDirect3DDevice9 *pDevice )
 {
     UINT_PTR *pVTable = ( UINT_PTR * ) ( * ( ( UINT_PTR * ) pDevice ) );
@@ -109,11 +122,11 @@ void DX9_HooksInit ( IDirect3DDevice9 *pDevice )
 
     // hook AddRef method
     s_D3D9_AddRef = ( PFN_DX9_ADDREF ) ( *m_Hook_AddRef );
-    *m_Hook_AddRef = ( UINT_PTR ) DX9_AddRef;
+    WriteVTableSlot ( m_Hook_AddRef, ( UINT_PTR ) DX9_AddRef );
 
     // hook Release method
     s_D3D9_Release = ( PFN_DX9_RELEASE ) ( *m_Hook_Release );
-    *m_Hook_Release = ( UINT_PTR ) DX9_Release;
+    WriteVTableSlot ( m_Hook_Release, ( UINT_PTR ) DX9_Release );
 }
 
 void DX9_HooksVerify ( IDirect3DDevice9 *pDevice )
@@ -128,12 +141,12 @@ void DX9_HooksVerify ( IDirect3DDevice9 *pDevice )
     assert ( pVTable );
     if ( pVTable[INTF_AddRef] == ( UINT_PTR ) s_D3D9_AddRef )
     {
-        pVTable[INTF_AddRef] = ( UINT_PTR ) DX9_AddRef;
+        WriteVTableSlot ( &pVTable[INTF_AddRef], ( UINT_PTR ) DX9_AddRef );
         // DEBUG_MSG(( "DX9_HooksVerify: pDevice->AddRef() re-hooked." LOG_CR));
     }
     if ( pVTable[INTF_Release] == ( UINT_PTR ) s_D3D9_Release )
     {
-        pVTable[INTF_Release] = ( UINT_PTR ) DX9_Release;
+        WriteVTableSlot ( &pVTable[INTF_Release], ( UINT_PTR ) DX9_Release );
         // DEBUG_MSG(( "DX9_HooksVerify: pDevice->Release() re-hooked." LOG_CR));
     }
 }
@@ -285,11 +298,11 @@ void UnhookDirectX()
     // Restore original Reset() and Present()
     if ( m_Hook_AddRef != 0 && s_D3D9_AddRef != 0 )
     {
-        *m_Hook_AddRef = ( UINT_PTR ) s_D3D9_AddRef;
+        WriteVTableSlot ( m_Hook_AddRef, ( UINT_PTR ) s_D3D9_AddRef );
     }
     if ( m_Hook_Release != 0 && s_D3D9_Release != 0 )
     {
-        *m_Hook_Release = ( UINT_PTR ) s_D3D9_Release;
+        WriteVTableSlot ( m_Hook_Release, ( UINT_PTR ) s_D3D9_Release );
     }
 
     // restore IDirect3D9Device methods

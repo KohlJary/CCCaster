@@ -1,3 +1,4 @@
+#include <cstdlib>
 #include "DllHacks.hpp"
 #include "DllAsmHacks.hpp"
 #include "Exceptions.hpp"
@@ -200,14 +201,22 @@ void initializePostLoad()
 
     // We can't save replays on Wine because MBAA crashes even without us.
     // We can't hook DirectX calls on Wine (yet?).
+    // mystic-eyes: under DXVK (a real d3d9 implementation) the hook may work, so allow it with MYSTIC_WINE_D3D=1
     if ( ProcessManager::isWine() )
     {
         *CC_AUTO_REPLAY_SAVE_ADDR = 0;
-        return;
+
+        const char *env = getenv ( "MYSTIC_WINE_D3D" );
+        if ( ! env || env[0] != '1' )
+            return;
+
+        LOG ( "MYSTIC_WINE_D3D=1: hooking DirectX under Wine" );
     }
 
-    // Apparently this needs to be applied AFTER the game loads
-    DllFrameRate::enable();
+    // Apparently this needs to be applied AFTER the game loads.
+    // Not under Wine: the FPS-limit asm hack hangs the game there (upstream TODO says it doesn't work on Wine).
+    if ( ! ProcessManager::isWine() )
+        DllFrameRate::enable();
 
     // Hook the game's DirectX calls
     string err;
