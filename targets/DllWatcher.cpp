@@ -21,7 +21,7 @@ static bool isEnabled()
 {
     if ( !checkedEnabled )
     {
-        const string dir = ProcessManager::appDir + "watch";
+        const string dir = ProcessManager::appDir + FOLDER "watch";
         const DWORD attr = GetFileAttributesA ( dir.c_str() );
         enabled = ( attr != INVALID_FILE_ATTRIBUTES ) && ( attr & FILE_ATTRIBUTE_DIRECTORY );
         checkedEnabled = true;
@@ -33,7 +33,7 @@ static void open()
 {
     char name[64];
     const time_t now = time ( 0 );
-    strftime ( name, sizeof ( name ), "watch\\%Y%m%d-%H%M%S.jsonl", localtime ( &now ) );
+    strftime ( name, sizeof ( name ), FOLDER "watch\\%Y%m%d-%H%M%S.jsonl", localtime ( &now ) );
     const string path = ProcessManager::appDir + name;
     out = fopen ( path.c_str(), "wb" );
     if ( !out )
