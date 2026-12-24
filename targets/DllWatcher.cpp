@@ -2,8 +2,11 @@
 #include "Constants.hpp"
 #include "ProcessManager.hpp"
 
+#include <winsock2.h>
 #include <windows.h>
 #include <cstdio>
+#include <cstdlib>
+#include <cstring>
 #include <ctime>
 
 using namespace std;
@@ -16,6 +19,36 @@ static bool checkedEnabled = false;
 static bool enabled = false;
 static uint32_t lastWorldTimer = 0xFFFFFFFF;
 static uint32_t framesSinceFlush = 0;
+
+// Live stream: every frame line also goes out as one UDP datagram to 127.0.0.1:<port>
+// (MYSTIC_STREAM_PORT, default 47243). UDP never blocks the game; with no listener it just drops.
+static SOCKET streamSock = INVALID_SOCKET;
+static sockaddr_in streamAddr;
+static bool streamInit = false;
+
+static void streamSend ( const char *data, int len )
+{
+    if ( !streamInit )
+    {
+        streamInit = true;
+        WSADATA wsa;
+        WSAStartup ( MAKEWORD ( 2, 2 ), &wsa );
+        streamSock = socket ( AF_INET, SOCK_DGRAM, IPPROTO_UDP );
+        if ( streamSock != INVALID_SOCKET )
+        {
+            u_long nonBlocking = 1;
+            ioctlsocket ( streamSock, FIONBIO, &nonBlocking );
+        }
+        const char *env = getenv ( "MYSTIC_STREAM_PORT" );
+        const int port = env ? atoi ( env ) : 47243;
+        memset ( &streamAddr, 0, sizeof ( streamAddr ) );
+        streamAddr.sin_family = AF_INET;
+        streamAddr.sin_port = htons ( ( u_short ) port );
+        streamAddr.sin_addr.s_addr = htonl ( INADDR_LOOPBACK );
+    }
+    if ( streamSock != INVALID_SOCKET )
+        sendto ( streamSock, data, len, 0, ( const sockaddr * ) &streamAddr, sizeof ( streamAddr ) );
+}
 
 static bool isEnabled()
 {
@@ -40,12 +73,15 @@ static void open()
         return;
 
     // Header line: schema and match setup, so a reader can parse the frames after it
-    fprintf ( out, "{\"type\":\"header\",\"schema\":1,\"build\":\"" CC_VERSION "\","
+    char line[512];
+    const int n = snprintf ( line, sizeof ( line ), "{\"type\":\"header\",\"schema\":1,\"build\":\"" CC_VERSION "\","
               "\"p1\":{\"chara\":%u,\"moon\":%u,\"color\":%u},"
               "\"p2\":{\"chara\":%u,\"moon\":%u,\"color\":%u},\"stage\":%u}\n",
               *CC_P1_CHARACTER_ADDR, *CC_P1_MOON_SELECTOR_ADDR, *CC_P1_COLOR_SELECTOR_ADDR,
               *CC_P2_CHARACTER_ADDR, *CC_P2_MOON_SELECTOR_ADDR, *CC_P2_COLOR_SELECTOR_ADDR,
               *CC_STAGE_SELECTOR_ADDR );
+    fwrite ( line, 1, n, out );
+    streamSend ( line, n );
 }
 
 static void player ( char *buf, size_t len, int idx, uint16_t input )
@@ -92,11 +128,17 @@ void frame ( uint16_t p1Input, uint16_t p2Input, bool isRerun )
     player ( p1, sizeof ( p1 ), 0, p1Input );
     player ( p2, sizeof ( p2 ), 1, p2Input );
 
-    fprintf ( out, "{\"t\":%u,\"intro\":%u,\"round\":%u,\"rt\":%u,\"real\":%u,\"tpause\":%u,"
+    char line[1400];
+    const int n = snprintf ( line, sizeof ( line ), "{\"t\":%u,\"intro\":%u,\"round\":%u,\"rt\":%u,\"real\":%u,\"tpause\":%u,"
               "\"cam\":[%d,%d],\"wins\":[%u,%u],\"p1\":%s,\"p2\":%s}\n",
               worldTimer, *CC_INTRO_STATE_ADDR, *CC_ROUND_COUNT_ADDR, *CC_ROUND_TIMER_ADDR,
               *CC_REAL_TIMER_ADDR, *CC_TRAINING_PAUSE_ADDR, *CC_CAMERA_X_ADDR, *CC_CAMERA_Y_ADDR,
               *CC_P1_WINS_ADDR, *CC_P2_WINS_ADDR, p1, p2 );
+    if ( n > 0 && n < ( int ) sizeof ( line ) )
+    {
+        fwrite ( line, 1, n, out );
+        streamSend ( line, n );
+    }
 
     if ( ++framesSinceFlush >= 60 )
     {
