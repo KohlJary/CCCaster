@@ -1,3 +1,4 @@
+#include "Logger.hpp"
 #include "DllOverlayUi.hpp"
 #include "Constants.hpp"
 
@@ -54,6 +55,10 @@ void InvalidateDeviceObjects()
 // Note: this is called on the SAME thread as the main application thread
 void PresentFrameBegin ( IDirect3DDevice9 *device )
 {
+    static uint32_t presentCount = 0;
+    if ( ( presentCount++ % 600 ) == 0 )
+        LOG ( "PresentFrameBegin: count=%u; enabled=%u", presentCount, DllOverlayUi::isEnabled() );
+
     if ( ! initalizedDirectX )
         InitializeDirectX ( device );
 

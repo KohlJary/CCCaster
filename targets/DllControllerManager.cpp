@@ -62,6 +62,7 @@ void DllControllerManager::updateControls ( uint16_t *localInputs )
     // Toggle with a keyboard hotkey
     if ( KeyboardState::isPressed ( VK_TOGGLE_OVERLAY ) )
     {
+        LOG ( "Overlay hotkey pressed; isWine=%u; wineD3DHooked=%u", ProcessManager::isWine(), DllHacks::wineD3DHooked );
         toggleOverlay = true;
     }
 
@@ -110,7 +111,7 @@ void DllControllerManager::updateControls ( uint16_t *localInputs )
     {
         DllOverlayUi::updateMessage();
     }
-    else if ( toggleOverlay && !ProcessManager::isWine() )
+    else if ( toggleOverlay && ( !ProcessManager::isWine() || DllHacks::wineD3DHooked ) )
     {
         toggleOverlay = false;
 

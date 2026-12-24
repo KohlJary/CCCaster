@@ -90,7 +90,8 @@ MH_WINAPI_HOOK ( LRESULT, CALLBACK, WindowProc, HWND hwnd, UINT msg, WPARAM wPar
 
         case WM_SYSKEYDOWN:
             // Handle Alt + F4
-            if ( ( HIWORD ( lParam ) & KF_ALTDOWN ) && ( wParam == VK_F4 ) )
+            // Ask for Alt directly as well: under Wine a plain F4 can arrive with KF_ALTDOWN set
+            if ( ( HIWORD ( lParam ) & KF_ALTDOWN ) && ( GetKeyState ( VK_MENU ) & 0x8000 ) && ( wParam == VK_F4 ) )
                 stopDllMain ( "" );
             break;
 
@@ -163,6 +164,8 @@ static HDEVNOTIFY notifyHandle = 0;
 
 void *windowHandle = 0;
 
+bool wineD3DHooked = false;
+
 
 void initializePostLoad()
 {
@@ -224,6 +227,11 @@ void initializePostLoad()
         LOG ( "InitDirectX failed: %s", err );
     else if ( ! ( err = HookDirectX() ).empty() )
         LOG ( "HookDirectX failed: %s", err );
+    else if ( ProcessManager::isWine() )
+    {
+        wineD3DHooked = true;
+        LOG ( "D3D9 hook installed under Wine" );
+    }
 }
 
 void deinitialize()
