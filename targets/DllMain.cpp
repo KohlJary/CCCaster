@@ -1030,7 +1030,8 @@ struct DllMain
         procMan.writeGameInput ( remotePlayer, netMan.getInput ( remotePlayer ) );
 
         // mystic-eyes watcher (read-only; no-op unless the watch folder exists)
-        DllWatcher::frame ( netMan.getInput ( 1 ), netMan.getInput ( 2 ), fastFwdStopFrame.value != 0 );
+        DllWatcher::frame ( netMan.getInput ( 1 ), netMan.getInput ( 2 ), fastFwdStopFrame.value != 0,
+                            clientMode.isNetplay() ? remotePlayer : 0, netMan.getRollback() );
 
 #ifndef RELEASE
         if ( replayInputs && ( replaySpeed == 1 || KeyboardState::isDown ( VK_SPACE ) ) )
