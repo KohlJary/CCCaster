@@ -18,6 +18,7 @@
 #include "DllRollbackManager.hpp"
 #include "DllTrialManager.hpp"
 #include "ExternalIpAddress.hpp"
+#include "DllWatcher.hpp"
 
 #include <windows.h>
 
@@ -987,6 +988,9 @@ struct DllMain
         // Write game inputs
         procMan.writeGameInput ( localPlayer, netMan.getInput ( localPlayer ) );
         procMan.writeGameInput ( remotePlayer, netMan.getInput ( remotePlayer ) );
+
+        // mystic-eyes watcher (read-only; no-op unless the watch folder exists)
+        DllWatcher::frame ( netMan.getInput ( 1 ), netMan.getInput ( 2 ), fastFwdStopFrame.value != 0 );
 
 #ifndef RELEASE
         if ( replayInputs && ( replaySpeed == 1 || KeyboardState::isDown ( VK_SPACE ) ) )
@@ -2089,6 +2093,8 @@ static void deinitialize()
         return;
 
     mainApp.reset();
+
+    DllWatcher::close();
 
     EventManager::get().release();
     TimerManager::get().deinitialize();
