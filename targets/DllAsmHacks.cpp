@@ -212,13 +212,17 @@ extern "C" void addExtraTexturesCb() {
     ifstream input( filename.c_str(), ios::binary );
     vector<char> buffer( istreambuf_iterator<char>(input), {} );
     int imgsize = buffer.size();
-    char* rawimg = &buffer[0];
+    char* rawimg = imgsize ? &buffer[0] : 0;
     ifstream input3( filename3.c_str(), ios::binary );
     vector<char> buffer3( istreambuf_iterator<char>(input3), {} );
     int imgsize3 = buffer3.size();
-    char* rawimg3 = &buffer3[0];
-    TrialManager::trialBGTextures = loadTextureFromMemory(rawimg, imgsize, 0, 0, 0);
-    TrialManager::trialInputTextures = loadTextureFromMemory(rawimg3, imgsize3, 0, 0, 0);
+    char* rawimg3 = imgsize3 ? &buffer3[0] : 0;
+    // mystic-eyes: GRP/arrows.png and GRP/inputs.png ship nowhere (not in the repo or the 3.1.008 zip).
+    // Loading an empty buffer is undefined behavior: wined3d survives it, DXVK crashes ~4s in. Skip missing files.
+    if ( imgsize > 0 )
+        TrialManager::trialBGTextures = loadTextureFromMemory(rawimg, imgsize, 0, 0, 0);
+    if ( imgsize3 > 0 )
+        TrialManager::trialInputTextures = loadTextureFromMemory(rawimg3, imgsize3, 0, 0, 0);
 }
 int Asm::write() const
 {
