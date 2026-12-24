@@ -112,10 +112,12 @@ void frame ( uint16_t p1Input, uint16_t p2Input, bool isRerun, uint8_t remotePla
     curRemote = remotePlayer;
     curRollback = rollback;
     {
-        const char *env = getenv ( "MYSTIC_OPPONENT_CONSENT" );
-        opponentConsent = ( env && env[0] == '1' );
+        // Default: keep everything. Kohl runs sets for data; the consent rule is enforced where
+        // modeling happens (mystic-eyes only profiles people who said yes). MYSTIC_DROP_OPPONENT_INPUTS=1
+        // drops a netplay opponent's inputs at the source anyway.
+        const char *env = getenv ( "MYSTIC_DROP_OPPONENT_INPUTS" );
+        opponentConsent = ! ( env && env[0] == '1' );
     }
-    // A netplay opponent who hasn't said yes: drop their inputs (their on-screen state stays)
     if ( remotePlayer && !opponentConsent )
     {
         if ( remotePlayer == 1 ) p1Input = 0;
