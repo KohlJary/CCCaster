@@ -81,6 +81,28 @@ static ENUM ( AppState, Uninitialized, Polling, Stopping, Deinitialized ) appSta
 struct DllMain;
 static shared_ptr<DllMain> dllMain;
 
+// mystic-eyes: per-frame timing probe, logged every 120 frames (logging builds only)
+static uint64_t qpcNowUs()
+{
+    static LARGE_INTEGER freq = {{0}};
+    if ( !freq.QuadPart ) QueryPerformanceFrequency ( &freq );
+    LARGE_INTEGER t; QueryPerformanceCounter ( &t );
+    return ( uint64_t ) ( t.QuadPart * 1000000 / freq.QuadPart );
+}
+struct FrameProbe { uint64_t sum = 0, max = 0; uint32_t n = 0; };
+static FrameProbe probeStep, probeCtrl, probePoll, probeGap;
+static void probeAdd ( FrameProbe& p, uint64_t us ) { p.sum += us; if ( us > p.max ) p.max = us; ++p.n; }
+static void probeReport()
+{
+    if ( probeStep.n < 120 ) return;
+    LOG ( "FrameProbe: step avg=%lluus max=%lluus; ctrl avg=%lluus max=%lluus; poll avg=%lluus max=%lluus; "
+          "gap avg=%lluus max=%lluus; n=%u",
+          probeStep.sum / probeStep.n, probeStep.max, probeCtrl.sum / max(1u,probeCtrl.n), probeCtrl.max,
+          probePoll.sum / max(1u,probePoll.n), probePoll.max, probeGap.sum / max(1u,probeGap.n), probeGap.max, probeStep.n );
+    probeStep = probeCtrl = probePoll = probeGap = FrameProbe();
+}
+
+
 // Mutex for deinitialize()
 static Mutex deinitMutex;
 static void deinitialize();
@@ -490,7 +512,10 @@ struct DllMain
         for ( ;; )
         {
             // Poll until we are ready to run
-            if ( ! EventManager::get().poll ( POLL_TIMEOUT ) )
+            const uint64_t pollT0 = qpcNowUs();
+            const bool pollOk = EventManager::get().poll ( POLL_TIMEOUT );
+            probeAdd ( probePoll, qpcNowUs() - pollT0 );
+            if ( ! pollOk )
             {
                 appState = AppState::Stopping;
                 return;
@@ -888,6 +913,17 @@ struct DllMain
 
     void frameStep()
     {
+        static uint64_t lastStepEnd = 0;
+        const uint64_t stepT0 = qpcNowUs();
+        if ( lastStepEnd ) probeAdd ( probeGap, stepT0 - lastStepEnd );
+        frameStepInner();
+        lastStepEnd = qpcNowUs();
+        probeAdd ( probeStep, lastStepEnd - stepT0 );
+        probeReport();
+    }
+
+    void frameStepInner()
+    {
         // New frame
         netMan.updateFrame();
         procMan.clearInputs();
@@ -897,7 +933,11 @@ struct DllMain
 
         // Check for controller changes normally on Wine
         if ( ProcessManager::isWine() )
+        {
+            const uint64_t ctrlT0 = qpcNowUs();
             ControllerManager::get().check();
+            probeAdd ( probeCtrl, qpcNowUs() - ctrlT0 );
+        }
 
         // Check for round over state during in-game
         if ( netMan.isInGame() )
